@@ -1,15 +1,6 @@
 ---
 name: swiftlint
-description: >
-  SwiftLint expert: configuration, rules, custom rules, violation fixing.
-  Prevents hallucinated rule names, wrong config syntax, glob vs regex
-  confusion in included/excluded paths. TRIGGER when: code references
-  swiftlint, editing .swiftlint.yml, discussing SwiftLint rules or
-  configuration, fixing SwiftLint violations, setting up SwiftLint in a
-  project, swiftlint commands in terminal, upgrading SwiftLint version,
-  // swiftlint:disable comments in Swift code. DO NOT TRIGGER for: general
-  Swift style questions without SwiftLint context, SwiftFormat or
-  swift-format, Xcode build settings unrelated to linting.
+description: "SwiftLint setup, upgrades, configuration, rules, custom rules, and violation fixes; prevents invented rule names and wrong config syntax. Use for .swiftlint.yml, swiftlint commands, // swiftlint:disable comments, or glob-vs-regex path issues. Not for SwiftFormat, swift-format, or general Swift style."
 ---
 
 # SwiftLint Expert Guide
