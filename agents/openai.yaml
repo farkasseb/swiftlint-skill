@@ -1,0 +1,7 @@
+interface:
+  display_name: "SwiftLint"
+  short_description: "Configure SwiftLint rules, fix violations, and integrate linting"
+  default_prompt: "Use $swiftlint to configure rules, resolve lint violations, or integrate SwiftLint into a build or CI workflow."
+
+policy:
+  allow_implicit_invocation: true

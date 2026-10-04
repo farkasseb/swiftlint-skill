@@ -1,73 +1,64 @@
-# SwiftLint Skill
+# SwiftLint skill
 
-AI skill reference for [SwiftLint](https://github.com/realm/SwiftLint) — configuration, rules, custom rules, hooks, and violation fixing. Prevents hallucinated rule names, wrong config syntax, glob vs regex confusion, and other common LLM mistakes.
+An agent skill for [SwiftLint](https://github.com/realm/SwiftLint). It covers configuration, rule selection, custom rules, baselines, integrations, and fixing violations, and it is designed to stop coding agents from inventing rule names or writing invalid config. It follows the [Agent Skills](https://agentskills.io) format: a `SKILL.md` with `name` and `description` frontmatter, plus `references/` and `scripts/` loaded on demand.
 
-**This skill is slightly opinionated — it favors the SPM plugin (`SwiftLintPlugins`) over Homebrew installation, `--fix` over the deprecated `autocorrect` subcommand, and baseline-driven adoption over disabling rules in legacy codebases. These opinions align with SwiftLint 0.55+ best practices, but older setups may use different conventions.**
+## Scope
 
-## Why this exists
+- **Covers:** `.swiftlint.yml`, the `swiftlint` CLI, inline disable comments, SPM and Xcode plugins, pre-commit and CI setup, and linting after agent edits.
+- **Targets:** SwiftLint 0.65.1. `references/rules.md` is generated from the 0.65.1 source and checked against that release's `swiftlint rules` output.
+- **Not for:** SwiftFormat, swift-format, or general Swift style advice.
 
-SwiftLint is the most widely-used Swift linter, but AI models consistently get its configuration wrong. They invent rule names that don't exist (`force_optional`, `unnecessary_cast`), confuse glob patterns with regex in config files, suggest the removed `autocorrect` subcommand, and combine mutually exclusive config keys (`only_rules` + `opt_in_rules`).
+## Install
 
-These aren't subtle issues — they produce configs that SwiftLint rejects outright or that silently lint the wrong files.
-
-### What AI models get wrong vs. what this skill corrects
-
-| Topic | What AI says (wrong) | What's actually correct |
-|-------|---------------------|------------------------|
-| Rule names | Invents `force_optional`, `avoid_force_unwrap` | Must validate — it's `force_unwrapping` (see rule catalog) |
-| Auto-fix | `swiftlint autocorrect` | `swiftlint --fix` (autocorrect subcommand removed) |
-| Custom rule paths | Uses glob patterns (`Sources/**/*.swift`) | Custom rules use **regex** (`"Sources/.+\\.swift"`) |
-| Rule selection | Combines `only_rules` + `opt_in_rules` | Mutually exclusive — SwiftLint errors |
-| Analyzer rules | Puts in `opt_in_rules` | Separate `analyzer_rules:` key + `swiftlint analyze` command |
-| File paths | `swiftlint lint --path file.swift` | Positional arg: `swiftlint lint file.swift` (no `--path` flag) |
-| Nested configs | Assumes always active | Disabled entirely when `--config` is passed on CLI |
-| SPM plugin URL | Uses main SwiftLint repo | Use `SimplyDanny/SwiftLintPlugins` (avoids build overhead) |
-
-## Installation
-
-### Claude Code (as a skill)
+Copy or clone this directory into your agent's skills folder, keeping the directory name `swiftlint`:
 
 ```bash
-mkdir -p ~/.claude/skills/swiftlint
-cp SKILL.md ~/.claude/skills/swiftlint/
-cp -r references ~/.claude/skills/swiftlint/
+git clone https://github.com/farkasseb/swiftlint-skill.git <skills-dir>/swiftlint
 ```
 
-The skill activates automatically when your conversation involves SwiftLint configuration, rules, violations, or linting commands.
+Common skills folders are `~/.agents/skills`, `~/.claude/skills`, and project-level `.agents/skills` or `.claude/skills`. Check your agent's documentation for the location it reads.
 
-### Codex CLI (as agents)
+To lint automatically after agent edits, wire `scripts/lint-changed.sh` into your agent's post-edit hook, using its absolute path. `references/integration.md` has snippets for Claude Code and Codex.
+
+## Layout
+
+```
+SKILL.md                     workflow, gotchas, disable syntax, routing
+references/rules.md          generated rule catalog (status, kind, fixability, aliases)
+references/configuration.md  config keys, rule modes, custom rules, nesting, baselines, upgrades, toolchain overlap
+references/integration.md    SPM/Xcode plugins, run script, pre-commit, CI, agent hooks
+scripts/lint-changed.sh      lint changed Swift files; exit 0 clean, 2 violations, 1 failure
+scripts/generate-rules.py    regenerate references/rules.md from a SwiftLint checkout
+tests/run.sh                 regression tests for the scripts and the pre-commit snippet
+```
+
+## Tests
+
+`tests/run.sh` needs git, bash, `jq` or `python3`, and a SwiftLint binary (`SWIFTLINT=/path/to/swiftlint`, or `swiftlint` on `PATH`). It runs entirely in a temporary directory, with no network access or credentials.
 
 ```bash
-mkdir -p ~/.agents/skills/swiftlint
-cp SKILL.md ~/.agents/skills/swiftlint/
-cp -r references ~/.agents/skills/swiftlint/
+tests/run.sh
+SWIFTLINT_SOURCE=/tmp/SwiftLint tests/run.sh   # also compares rules.md with that checkout and the binary
 ```
 
-### Other AI tools (as context)
+It covers:
 
-The files are plain markdown — feed them as context to any AI coding assistant. Each reference file is self-contained:
+- `lint-changed.sh`: argument, Claude and Codex payload input; exit codes; excluded and non-Swift files; `SWIFTLINT_ARGS_JSON`; git selection from the root, from a subdirectory, and before the first commit; and the `python3` fallback without `jq`.
+- The pre-commit hook, extracted verbatim from `references/integration.md` and exercised with real commits.
+- `generate-rules.py`: fixtures for comment-only mentions, extension conformances, and missing, empty, or duplicate input, plus the `--check-binary` mismatch check.
 
-- **Configuration, CLI, custom rules, baselines**: `references/configuration.md`
-- **Complete rule catalog with status**: `references/rules.md`
-- **Claude Code hooks, git pre-commit, Xcode build phase, CI**: `references/hooks.md`
+Last run: SwiftLint 0.65.1 on macOS (Xcode 27.1 beta and 26.6), 43 checks passed.
 
-## File structure
+## Updating for a new SwiftLint release
 
-```
-SKILL.md                      # Router + critical LLM mistakes + inline disable syntax + rule lookup
-references/
-├── configuration.md          # Installation, CLI, config file, path patterns, custom rules, nesting, baselines, per-rule config
-├── rules.md                  # Full rule catalog: Idiomatic, Lint, Metrics, Performance, Style (D/O/A status)
-└── hooks.md                  # Claude Code afterEdit hook, git pre-commit, Xcode build phase, CI (GitHub Actions, Fastlane)
+```bash
+git clone --depth 1 --branch <tag> https://github.com/realm/SwiftLint.git /tmp/SwiftLint
+python3 scripts/generate-rules.py /tmp/SwiftLint --check-binary "$(command -v swiftlint)" > references/rules.md
+SWIFTLINT_SOURCE=/tmp/SwiftLint tests/run.sh
 ```
 
-## Sources
-
-- [realm/SwiftLint](https://github.com/realm/SwiftLint) — official repository & documentation
-- [SwiftLint Rule Directory](https://realm.github.io/SwiftLint/rule-directory.html) — complete rule reference with examples
-- [SimplyDanny/SwiftLintPlugins](https://github.com/SimplyDanny/SwiftLintPlugins) — recommended SPM plugin package
-- SwiftLint source code — verified CLI flags, config parsing, regex behavior, and nesting rules
+Use a `swiftlint` binary of the same version as the tag. Then update the version line in `SKILL.md` and the upgrade table in `references/configuration.md`.
 
 ## Contributing
 
-Found an inaccuracy, a missing rule, or have experience configuring SwiftLint in large-scale projects? PRs welcome. Please include the source (SwiftLint docs, source code reference, or your own production experience) for any additions.
+PRs are welcome. Please include evidence for any change: SwiftLint source, a release note, command output, or a new case in `tests/run.sh`.

@@ -1,339 +1,122 @@
-# SwiftLint Configuration Reference
+# Configuration
 
-## Installation
+SwiftLint reads `.swiftlint.yml` from the working directory. Nested `.swiftlint.yml` files in subdirectories refine it for the files beneath them.
 
-| Method | Command |
-|--------|---------|
-| **SPM Plugin** (recommended) | Add `https://github.com/SimplyDanny/SwiftLintPlugins` to Package.swift |
-| **Homebrew** | `brew install swiftlint` |
-| **Mint** | `mint install realm/SwiftLint` |
-| **Pre-built .pkg** | Download from [GitHub Releases](https://github.com/realm/SwiftLint/releases) |
-| **From source** | `git clone https://github.com/realm/SwiftLint && cd SwiftLint && make install` |
+## Top-level keys
 
-### SPM Build Tool Plugin Setup
-
-```swift
-// Package.swift
-.package(url: "https://github.com/SimplyDanny/SwiftLintPlugins", from: "<version>")
-
-// In your target:
-.target(
-    name: "MyApp",
-    plugins: [.plugin(name: "SwiftLintBuildToolPlugin", package: "SwiftLintPlugins")]
-)
+```
+disabled_rules  opt_in_rules  only_rules  analyzer_rules  custom_rules
+included  excluded  reporter  cache_path  swiftlint_version  warning_threshold
+allow_zero_lintable_files  strict  lenient  baseline  write_baseline  check_for_updates
+parent_config  child_config  remote_timeout  remote_timeout_if_cached  indentation
+<rule_identifier>: per-rule options
 ```
 
-### Xcode Package Dependency
-Add this URL in Xcode > File > Add Package Dependencies:
-```
-https://github.com/SimplyDanny/SwiftLintPlugins
-```
+`enabled_rules` is a deprecated alias for `opt_in_rules`. Values can use `${ENV_VAR}`. `swiftlint_version` only warns on a mismatch; it does not fail the run.
 
-## Common CLI Commands
+## Rule selection
 
-```bash
-swiftlint lint                                  # Lint current directory
-swiftlint --fix                                 # Auto-fix correctable violations
-swiftlint --fix --only-rule trailing_whitespace  # Fix only one rule
-swiftlint analyze --compiler-log-path build.log  # Run analyzer rules (requires build log!)
-swiftlint rules                                  # List all rules with status
-swiftlint lint --reporter json                   # JSON output for tooling
-swiftlint lint --reporter github-actions-logging # GitHub Actions annotations
-swiftlint --strict                               # Treat warnings as errors
-swiftlint --lenient                              # Treat errors as warnings
-swiftlint lint --config custom.yml               # Use specific config (DISABLES nested configs!)
-swiftlint --fix --format                         # Fix + reformat via SourceKit
-swiftlint lint --use-script-input-files          # Use Xcode input file env vars
-swiftlint lint path/to/file.swift                # Lint specific file (positional arg, NOT --path)
-swiftlint lint --force-exclude path/to/file.swift # Apply excludes even for exact path matches
-```
+Use one of two modes:
 
-## Configuration File
-
-SwiftLint looks for `.swiftlint.yml` in the current directory, then walks up the directory tree.
-
-### Rule Selection Modes
-
-**Mode 1: Default + Adjustments** (recommended)
 ```yaml
-disabled_rules:
-  - trailing_whitespace
-  - force_cast
-
-opt_in_rules:
-  - force_unwrapping
-  - empty_count
-  - closure_spacing
-
-# Analyzer rules are separate — can coexist with any mode
-analyzer_rules:
-  - unused_import
-  - unused_declaration
+# Defaults plus adjustments (usual)
+disabled_rules: [todo]
+opt_in_rules: [force_unwrapping, empty_count]   # or [all]
+analyzer_rules: [unused_import]
 ```
 
-**Mode 2: Explicit Allowlist** (CANNOT combine with disabled_rules or opt_in_rules)
 ```yaml
-only_rules:
-  - force_cast
-  - line_length
-  - trailing_whitespace
-  - custom_rules        # REQUIRED if you use custom rules!
-
-# analyzer_rules CAN coexist with only_rules
-analyzer_rules:
-  - unused_import
+# Allowlist (excludes opt_in_rules and disabled_rules)
+only_rules: [force_cast, line_length, custom_rules]
+analyzer_rules: [unused_import]
 ```
 
-**Mode 3: Enable Everything**
+On the command line, `--only-rule <id>` and `--enable-all-rules` override the YAML selection.
+
+## Paths
+
 ```yaml
-opt_in_rules:
-  - all                 # Enables ALL opt-in rules
-
-disabled_rules:         # Then selectively disable
-  - no_magic_numbers
-  - explicit_acl
-
-analyzer_rules:
-  - all                 # Enable ALL analyzer rules
+included: [Sources, Tests]            # globs
+excluded: [Pods, "**/Generated/**"]   # globs
 ```
 
-### Precedence
-```
---enable-all-rules CLI flag (highest, lint command only)
-  ↓
---only-rule CLI flag
-  ↓
-only_rules in YAML (exclusive with opt_in/disabled)
-  ↓
-analyzer_rules + opt_in_rules (additive on top of defaults)
-  ↓
-disabled_rules (subtractive)
-  ↓
-Built-in defaults (lowest)
-```
+SwiftLint does not skip `.build`; in a SwiftPM package, add it to `excluded` or dependency checkouts get linted. `excluded` is not applied to file paths passed explicitly unless you add `--force-exclude`. If every path passed is excluded, the run fails with "No lintable files found" unless the config sets `allow_zero_lintable_files: true`.
 
-## Path Configuration
-
-### CRITICAL: Two Different Pattern Systems
-
-**Top-level `included`/`excluded`** use **glob patterns**:
-```yaml
-included:
-  - Sources
-  - Tests
-  - "Sources/**/*.swift"
-
-excluded:
-  - Carthage
-  - Pods
-  - "**/*Generated*"
-  - Sources/Deprecated
-```
-
-**Custom rule `included`/`excluded`** use **regex patterns** (NSRegularExpression):
-```yaml
-custom_rules:
-  my_rule:
-    regex: "print\\("
-    included: "Sources/.+\\.swift"       # REGEX, not glob!
-    excluded: ".*Tests.*"                # REGEX, not glob!
-```
-
-Do NOT mix these up. `Sources/**/*.swift` is valid as a top-level glob but invalid as a custom rule regex.
-
-## Custom Rules Schema
+## Custom rules
 
 ```yaml
 custom_rules:
-  # Optional: set default execution mode for ALL custom rules
-  default_execution_mode: swiftsyntax    # swiftsyntax | sourcekit
-
-  no_print_statements:
-    regex: "\\bprint\\s*\\("             # REQUIRED — NSRegularExpression (NOT glob)
-    name: "No Print Statements"          # Display name (optional)
-    message: "Use Logger instead of print" # Violation message (default: "Regex matched")
-    severity: warning                    # warning | error (default: warning)
-    capture_group: 0                     # 0-based regex group index (default: 0)
-    match_kinds:                         # Include ONLY these syntax kinds
-      - identifier                       # (mutually exclusive with excluded_match_kinds!)
-    # excluded_match_kinds:              # Exclude these syntax kinds
-    #   - comment
-    #   - string
-    included: "Sources/.+\\.swift"       # REGEX path filter (string or array)
-    excluded: ".*Tests.*"                # REGEX path filter (string or array)
-    execution_mode: swiftsyntax          # swiftsyntax | sourcekit | default
+  no_print:
+    regex: "\\bprint\\s*\\("          # regular expression
+    name: "No print"
+    message: "Use Logger instead of print"
+    severity: warning                  # warning | error
+    match_kinds: [identifier]          # or excluded_match_kinds, never both
+    included: "Sources/.+\\.swift"     # regular expression, not a glob
+    excluded: ".*Tests.*"
 ```
 
-**Regex flags**: Patterns use `.anchorsMatchLines` and `.dotMatchesLineSeparators` by default.
-This means `.` matches newlines! Use `[^\n]*` instead of `.*` for single-line matching.
+Valid `match_kinds`: `argument`, `attribute.builtin`, `attribute.id`, `buildconfig.id`, `buildconfig.keyword`, `comment`, `comment.mark`, `comment.url`, `doccomment`, `doccomment.field`, `identifier`, `keyword`, `number`, `objectliteral`, `parameter`, `placeholder`, `string`, `string_interpolation_anchor`, and `typeidentifier`.
 
-### Valid `match_kinds` values
-`argument`, `attribute.builtin`, `attribute.id`, `buildconfig.id`, `buildconfig.keyword`, `comment`, `comment.mark`, `comment.url`, `doccomment`, `doccomment.field`, `identifier`, `keyword`, `number`, `objectliteral`, `parameter`, `placeholder`, `string`, `string_interpolation_anchor`, `typeidentifier`
+## Nested, parent, and remote configs
 
-## Nested / Multi-Layered Configurations
+- The config in the working directory is the root. For each file, SwiftLint merges the nearest `.swiftlint.yml` between the file and the working directory into it; at most one nested config applies per file. `--config` turns nesting off.
+- `parent_config: path-or-URL` adds a lower-priority base and `child_config: path` a higher-priority override. A parent's `included` and `excluded` paths stay relative to the parent file.
+- `parent_config` and `child_config` inside a nested config are ignored without a warning. Per-target files such as `Tests/.swiftlint.yml` containing only `parent_config: ../../tests.swiftlint.yml` work only when that directory is the working directory:
+  - SwiftLintBuildToolPlugin runs SwiftLint from the topmost directory with a `.swiftlint.yml` between the target and the package or Xcode project directory, so these files apply in builds only when no `.swiftlint.yml` sits higher inside the package or project.
+  - On the command line, `cd` into the directory, pass `--config <file>`, or set `BUILD_WORKSPACE_DIRECTORY=<dir>` and pass absolute file paths.
+  - From the repository root, the target gets the root config.
+- The plugin does not read configs above the package directory. In a package below the repository root, a target without a `.swiftlint.yml` of its own lints with SwiftLint's defaults; add one with `parent_config` pointing up.
+- When configs merge, the child wins. A child's `opt_in_rules` add to a parent's `only_rules`; a child's `only_rules` replaces the parent's selection. Child `excluded` paths remove parent `included` paths and vice versa. The effective `warning_threshold` is the lower of the two.
+- A remote parent is cached in `.swiftlint/RemoteConfigCache/` in the working directory, and SwiftLint adds that path to `.gitignore` there. If the URL fails, the cache is used; with no cache, SwiftLint warns that it falls back to the default configuration, and a directory run loses the local config too. Tune the waits with `remote_timeout` and `remote_timeout_if_cached`.
 
-### Automatic Nesting (Directory Hierarchy)
-SwiftLint walks up from each file's directory toward the root config. It uses the **first** nested `.swiftlint.yml` it finds as a child config. Key rules:
-- **At most one nested config is merged per file** (the first found walking up)
-- Files in other subtrees use the main config or their own nearest nested config
-- A `.swiftlint.yml` that was already referenced via `child_config:` is NOT treated as a nested config
-- `parent_config`/`child_config` references inside nested configs are **ignored**
-- **Nesting is disabled entirely when `--config` is passed** on the command line
+## Per-rule options
 
-### Explicit Parent/Child References
 ```yaml
-# In your main .swiftlint.yml:
-parent_config: Base/.swiftlint_base.yml     # Lower priority (base rules)
-child_config: .swiftlint_refinement.yml      # Higher priority (overrides)
-```
-
-### Remote Configs
-```yaml
-parent_config: https://myteamserver.com/our-base-swiftlint-config.yml
-remote_timeout: 2.0                    # Seconds to wait for download
-remote_timeout_if_cached: 1.0          # Seconds if cached version exists
-```
-Remote configs cannot reference local configs (only remote → remote or local → remote).
-
-### Merging Rules
-- Child config takes priority in conflicts
-- Included paths: `(parent.included - child.excluded) + child.included`
-- Excluded paths: `(parent.excluded - child.included) + child.excluded`
-- `warning_threshold`: minimum of parent and child (most restrictive wins)
-
-### Pattern: Test Target Overrides
-```
-ProjectRoot/
-├── .swiftlint.yml              # Main config (strict rules)
-└── Tests/
-    └── .swiftlint.yml          # Test overrides (relax some rules)
-```
-
-Tests/.swiftlint.yml:
-```yaml
-disabled_rules:
-  - force_unwrapping
-  - force_cast
-  - force_try
-
-opt_in_rules:
-  - quick_discouraged_focused_test
-  - balanced_xctest_lifecycle
-```
-
-## Baselines (Version Migration)
-
-Baselines let you snapshot existing violations and only flag new ones.
-
-### Upgrade Workflow
-```bash
-# 1. Before upgrading, snapshot current violations
-swiftlint --write-baseline baseline.json
-
-# 2. Upgrade SwiftLint (e.g., update Homebrew or SPM version)
-brew upgrade swiftlint
-
-# 3. Lint with baseline — only NEW violations are shown
-swiftlint --baseline baseline.json
-
-# 4. Fix new violations, then update baseline
-swiftlint --write-baseline baseline.json
-```
-
-### Adopting SwiftLint in a Large Codebase
-```bash
-# Snapshot all existing violations
-swiftlint --write-baseline baseline.json
-
-# CI runs with baseline — zero existing violations shown
-swiftlint --baseline baseline.json
-
-# Gradually fix violations and update baseline over time
-```
-
-## Per-Rule Configuration
-
-### Severity Only
-```yaml
-force_cast: error               # Change severity
-force_try: warning
-```
-
-### Warning + Error Thresholds
-```yaml
-line_length: 120                # Single value = warning threshold
-
-line_length:                    # Dictionary form
-  warning: 120
-  error: 200
-  ignores_urls: true
-  ignores_function_declarations: false
-  ignores_comments: true
-
-type_body_length:
-  - 300                         # Array form: [warning, error]
-  - 400
-```
-
-### Naming Rules
-```yaml
+force_cast: error                  # severity only
+line_length: 140                   # warning threshold
+type_body_length: [300, 400]       # [warning, error]
 identifier_name:
-  min_length:
-    warning: 3
-    error: 2
-  max_length:
-    warning: 40
-    error: 60
-  excluded:
-    - id
-    - x
-    - y
-  allowed_symbols:
-    - _
-
-type_name:
-  min_length: 3
-  max_length: 45
-  excluded:
-    - T
+  min_length: {warning: 3, error: 2}
+  excluded: [id, x, y]
 ```
 
-## Reporter Types
+Run `swiftlint rules <id>` to see a rule's options and current values, and `swiftlint rules --default-config` for all defaults.
 
-| Identifier | Description |
-|------------|-------------|
-| `xcode` | Default — Xcode-compatible format |
-| `json` | JSON output (good for tooling) |
-| `csv` | Comma-separated values |
-| `checkstyle` | Checkstyle XML |
-| `codeclimate` | Code Climate JSON |
-| `emoji` | Emoji-decorated output |
-| `github-actions-logging` | GitHub Actions annotations |
-| `gitlab` | GitLab Code Quality JSON |
-| `html` | HTML report |
-| `junit` | JUnit XML |
-| `markdown` | Markdown table |
-| `relative-path` | Relative paths (useful for CI) |
-| `sarif` | SARIF 2.1.0 JSON |
-| `sonarqube` | SonarQube generic issue format |
-| `summary` | Summary statistics |
+## Baselines
 
-## Complete YAML Key Reference
-
-All valid top-level keys in `.swiftlint.yml`:
-```
-disabled_rules            opt_in_rules            only_rules
-analyzer_rules            included                excluded
-reporter                  cache_path              swiftlint_version
-warning_threshold         allow_zero_lintable_files
-strict                    lenient
-baseline                  write_baseline
-parent_config             child_config
-remote_timeout            remote_timeout_if_cached
-indentation               check_for_updates
-custom_rules              <any_rule_identifier>
+```bash
+swiftlint lint --write-baseline .swiftlint-baseline.json   # snapshot existing violations
+swiftlint lint --baseline .swiftlint-baseline.json         # report only new ones
+swiftlint baseline report .swiftlint-baseline.json         # list what a baseline contains
+swiftlint baseline compare .swiftlint-baseline.json --other-baseline new.json  # violations in new.json but not in the original
 ```
 
-Plus `enabled_rules` (deprecated alias for `opt_in_rules`).
+`baseline:` and `write_baseline:` in the config work like the flags. Use baselines to adopt SwiftLint in an existing codebase or to upgrade without a wave of new failures.
 
-Environment variables can be used in config values: `${SOME_VARIABLE}`.
+- A violation matches when its file, rule, message and line text match; line numbers don't matter, so edits above it keep it suppressed. An added copy of a baselined line is reported.
+- Files inside the working directory are stored with paths relative to it, so the same baseline works in another checkout with the same layout. Write and use it from the same directory, usually the repository root; from any other directory, including a target directory the plugin runs from, those entries match nothing.
+- In 0.65.1, a violation on line 1 is stored without its line text and reappears when lines are inserted above it.
+- Baselines written by 0.64.0 to 0.65.0 store `file://` URLs, which 0.65.1 does not match; regenerate them. Baselines from 0.63.x and earlier still match.
+
+## Upgrade notes since 0.63
+
+| Version | Change |
+|---|---|
+| 0.63.0 | `redundant_self_in_closure` renamed to `redundant_self` (old name is an alias; `only_in_closures: false` widens it). New rules: `unneeded_escaping`, `unneeded_throws_rethrows`, `multiline_call_arguments`. |
+| 0.63.1 | `--disable-sourcekit` flag. |
+| 0.63.3 | New rules: `invisible_character` (default, error severity), `redundant_final`, `variable_shadowing`, `legacy_uigraphics_function`, `discouraged_default_parameter`. `pattern_matching_keywords` reports more cases; `indentation_width` fixes false positives and gains an optional alignment check, so its hit count shifts. |
+| 0.64.0 | An explicit `force_unwrapping.ignored_literal_argument_functions` list now replaces the five built-in defaults instead of adding to them. `optional_data_string_conversion`: `allow_implicit_init` renamed to `include_implicit_init` (old name still accepted, with a warning). Baselines are written with `file://` paths. |
+| 0.65.1 | New default rule `legacy_swiftui_aspect_ratio`. `opening_brace.allow_multiline_func` removed (now an invalid-key warning); use `ignore_multiline_function_signatures`. Baseline paths are relative again. |
+
+Read the full notes at https://github.com/realm/SwiftLint/releases before upgrading. After upgrading, run `swiftlint lint` once and fix configuration warnings first; they usually point to renamed options.
+
+## Reporters
+
+`swiftlint reporters` lists them. Common choices are `xcode` (the default), `json`, `github-actions-logging`, `sarif`, `junit`, `checkstyle`, and `gitlab`. Select one with `--reporter <id>` or `reporter:` in the config; `--output file` writes the report to a file.
+
+## Compiler and formatter overlap
+
+- **Formatting.** swift-format ships in the Xcode toolchain (`xcrun swift-format`). Its default lint rules overlap SwiftLint style rules: for example, `OrderedImports` overlaps `sorted_imports`, `UseShorthandTypeNames` overlaps `syntactic_sugar`, and `DoNotUseSemicolons` overlaps `trailing_semicolon`. If a project runs both, assign each concern to one tool so the two don't fight.
+- **Compiler warnings.** Swift 6.4 (Xcode 27) warns about unused throwing `Task`s (diagnostic group `NoUseUnstructuredThrowingTask`); Swift 6.3 does not. This duplicates the opt-in `unhandled_throwing_task`. Enable the SwiftLint rule only if the compiler check isn't available.
+- **Warnings as errors.** The compiler's `-Werror <group>` and `-Wwarning <group>` (SE-0443) control severity per diagnostic group. `--strict` makes SwiftLint fail on any warning.

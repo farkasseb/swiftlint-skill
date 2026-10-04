@@ -1,107 +1,52 @@
 ---
 name: swiftlint
-description: "SwiftLint setup, upgrades, configuration, rules, custom rules, and violation fixes; prevents invented rule names and wrong config syntax. Use for .swiftlint.yml, swiftlint commands, // swiftlint:disable comments, or glob-vs-regex path issues. Not for SwiftFormat, swift-format, or general Swift style."
+description: "SwiftLint: .swiftlint.yml, rule identifiers, violations, and the swiftlint command. Use when setting up, upgrading, or fixing SwiftLint; enabling opt-in, analyzer, or custom regex rules; inline disable comments; lint --fix or analyze; baselines; nested and parent_config setups; or running it from Xcode, SwiftPM plugins, pre-commit, CI, or agent hooks. Not for SwiftFormat or swift-format."
 ---
 
-# SwiftLint Expert Guide
+# SwiftLint
 
-SwiftLint | https://realm.github.io/SwiftLint/
+Verified against SwiftLint 0.65.1. Check the installed version with `swiftlint version`; if it differs, trust `swiftlint rules` and `swiftlint <command> --help` over this skill.
 
-Validate rule names and counts against `swiftlint rules` or the repo — not hardcoded numbers in this file.
+## Workflow
 
-## CRITICAL: What LLMs Get Wrong
+1. Before writing a rule identifier, look it up in `references/rules.md` or run `swiftlint rules <id>`. Never invent one. An opt-in rule (`O`) runs only when listed under `opt_in_rules` (a severity entry alone does not enable it); an analyzer rule (`A`) goes under `analyzer_rules`. Common inventions: `force_optional`, `avoid_force_unwrap` (the real rule is `force_unwrapping`), and `unnecessary_cast`.
+2. After editing Swift files, run this skill's `scripts/lint-changed.sh` from the project's working directory, using the script's absolute installed path. Pass the edited file paths, or omit them to select Swift files changed in git. The script exits 0 with no output when clean. It exits 2 and prints violations to stderr when there are violations, and exits 1 on invalid input or a SwiftLint failure.
+3. Correct what can be corrected (marked `fix` in the catalog), then lint again:
+   - Lint rules: `swiftlint lint --fix --force-exclude <paths>`. Without `--force-exclude`, explicitly passed files are corrected even if the config excludes them.
+   - Analyzer rules: `swiftlint analyze --fix --compiler-log-path build.log <paths>`, with a compiler log from a clean build.
+   - Run corrections only on code that compiles.
 
-### Rule Names
-**Never invent rule identifiers.** Validate against `references/rules.md`. Common hallucinations: `force_optional` (doesn't exist — it's `force_unwrapping`), `unnecessary_cast` (doesn't exist), `avoid_force_unwrap` (doesn't exist).
+## Gotchas
 
-### Deprecated Commands
-The `autocorrect` **subcommand** was removed. Use `swiftlint --fix` or `swiftlint lint --fix`. The `--autocorrect` flag still works as a deprecated alias for `--fix`, but always prefer `--fix`.
+- **Two pattern languages in one file.** Top-level `included` and `excluded` are globs (`Sources/**/*.swift`). A custom rule's `included`, `excluded`, and `regex` are regular expressions (`Sources/.+\.swift`). Custom rule regexes default to `.anchorsMatchLines` and `.dotMatchesLineSeparators`, so `.` matches newlines; use `[^\n]*` for single-line matches.
+- **`only_rules` excludes `opt_in_rules` and `disabled_rules`.** Combining them prints an error, and SwiftLint then falls back to the default configuration; with a relative file path or an explicit `--config`, 0.65.1 aborts instead (exit 134). `analyzer_rules` can coexist with `only_rules`. With `only_rules`, list `custom_rules` too or your custom rules won't run.
+- **Analyzer rules are separate.** They go under `analyzer_rules:` (marked `A` in the catalog) and run with `swiftlint analyze --compiler-log-path build.log` (or `--compile-commands`); a log from `xcodebuild` or `swift build -v` works. Without either, the run fails with "Could not read compiler invocations".
+- **Paths are positional.** Use `swiftlint lint path/to/File.swift`; there is no `--path` flag.
+- **Top-level `included` overrides directory arguments.** With `included: [A]`, `swiftlint lint B` lints `A`. Explicit file paths bypass `included` and `excluded`; `--force-exclude` restores `excluded` only.
+- **`--config` disables nested configs.** Nested `.swiftlint.yml` files are ignored when `--config` is passed. `--config` accepts several files, which are merged as parent then child.
+- **Nested configs ignore their own `parent_config` and `child_config`, without a warning.** A per-target `.swiftlint.yml` that holds only `parent_config: ../../tests.swiftlint.yml` applies only when its directory is the working directory: after `cd`, with `--config`, or in plugin builds when no config sits higher in the package or project. Linting the same file from the repository root applies the root config instead. `scripts/lint-changed.sh` handles this layout.
+- **Keep one spelling of each path.** When SwiftLint sees a path through a symlink (`/tmp`) while the compiler log or working directory uses the real path (`/private/tmp`), `swiftlint analyze` matches no files and still exits 0, and baselines store the full path without its leading slash. Run from `cd "$(pwd -P)"` and pass real paths.
+- **`autocorrect` is gone.** Use `swiftlint lint --fix`; `--autocorrect` is only an alias for that flag. `--format` works only together with `--fix`.
+- **SPM plugin URL.** Use `https://github.com/SimplyDanny/SwiftLintPlugins`. Depending on the main repository builds SwiftLint from source.
 
-### Glob vs Regex Confusion (The #1 Config Error)
-These are **two different pattern systems** in the same config file:
-- **Top-level** `included`/`excluded`: **glob patterns** — `Sources/**/*.swift`, `Pods`
-- **Custom rule** `included`/`excluded`: **regex patterns** — `".*Tests.*"`, `"Sources/.+\\.swift"`
-- **Custom rule** `regex` field: **NSRegularExpression** — use `.*\\.swift$`, NEVER `*.swift`
-
-### Rule Selection Mutual Exclusivity
-- `only_rules` **cannot be combined** with `opt_in_rules` or `disabled_rules` — SwiftLint errors
-- `analyzer_rules` **CAN** coexist with `only_rules` (separate system)
-- When using `only_rules` and you have custom rules: include `custom_rules` in the `only_rules` list
-
-### Custom Rule Constraints
-- `match_kinds` and `excluded_match_kinds` **cannot coexist** in the same custom rule
-
-### Inline Disable Syntax
-Correct: `// swiftlint:disable rule_id`
-Wrong: `// swiftlint-disable`, `/* swiftlint:disable */`, `# swiftlint:disable`
-
-### SPM Plugin URL
-Use `https://github.com/SimplyDanny/SwiftLintPlugins` (NOT the main SwiftLint repo). The main repo works but causes significant build overhead.
-
-### Analyzer Rules
-- Run via `swiftlint analyze`, NOT `swiftlint lint`
-- **Require** `--compiler-log-path xcodebuild.log` or `--compile-commands compile_commands.json` (errors without them)
-- Configured via `analyzer_rules:` key, NOT `opt_in_rules:`
-- Only 5 exist: `capture_variable`, `explicit_self`, `typesafe_array_init`, `unused_declaration`, `unused_import`
-
-### Nested Configs
-**Disabled entirely when `--config` is passed** on the command line. See `references/configuration.md` for full nesting rules.
-
-### File Paths
-SwiftLint uses **positional arguments** for file paths: `swiftlint lint path/to/file.swift`
-There is NO `--path` flag.
-
-### Format Flag
-`--format` only works together with `--fix`. It reformats via SourceKit (same as Xcode's formatter).
-
-### `--fix` on Non-Compiling Code
-SwiftLint is designed to analyze **valid, compilable** source code. Running `--fix` on non-compiling code can produce unexpected results or break code further.
-
-### Custom Rule Regex Flags
-Custom rule `regex` patterns use NSRegularExpression with `.anchorsMatchLines` and `.dotMatchesLineSeparators` options by default. This means `.` matches newlines — patterns like `.*` will span across lines. Use `[^\n]*` if you want single-line matching.
-
-### Top-Level `included` Overrides CLI Paths
-When `included` is set in `.swiftlint.yml`, command-line directory arguments are effectively ignored — SwiftLint resolves the configured globs instead. This is a common surprise when users pass paths on the CLI but get unexpected results.
-
-## Routing Table
-
-| Need | Where |
-|------|-------|
-| Rule name validation, browsing all rules by category | Read `references/rules.md` |
-| Installation, CLI commands, config setup, nested configs, custom rules, baselines, per-rule config | Read `references/configuration.md` |
-| Claude Code hooks, git pre-commit, Xcode build phase | Read `references/hooks.md` |
-| Full documentation for a specific rule | `https://realm.github.io/SwiftLint/{identifier}.html` |
-| Browse all rules online | `https://realm.github.io/SwiftLint/rule-directory.html` |
-| List rules from CLI | `swiftlint rules` |
-
-## Inline Disable/Enable Syntax
+## Inline disable comments
 
 ```swift
-// swiftlint:disable force_cast              // disable for rest of file
-// swiftlint:enable force_cast               // re-enable
-
-// swiftlint:disable:next force_cast         // next line only
-let x = foo as! Bar
-
-let y = foo as! Bar // swiftlint:disable:this force_cast  // this line only
-
-let z = foo as! Bar
-// swiftlint:disable:previous force_cast     // previous line only
-
-// swiftlint:disable all                     // disable ALL rules
+// swiftlint:disable:next force_cast
+let first = value as! Foo
+let second = value as! Foo // swiftlint:disable:this force_cast
+// swiftlint:disable force_cast
+let third = value as! Foo
+// swiftlint:enable force_cast
 ```
 
-**Best practice**: Prefer `:next`, `:this`, or `:previous` over blanket `// swiftlint:disable` — the `blanket_disable_command` rule (enabled by default) flags blanket disables.
+Prefer `:next`, `:this`, or `:previous`. The default rule `blanket_disable_command` flags a `disable` that is not scoped to a line and is never re-enabled, and `superfluous_disable_command` flags disables that suppress nothing. The prefix is exactly `// swiftlint:`; `// swiftlint-disable` and `/* swiftlint:disable */` are not recognized.
 
-**Meta-rules** that lint your disable comments:
-- `blanket_disable_command` (D) — flags `// swiftlint:disable` without `:next`/`:this`/`:previous`
-- `superfluous_disable_command` — flags disables where the rule wouldn't have triggered
-- `invalid_swiftlint_command` (D) — flags malformed swiftlint comments
+## References
 
-## Rule Lookup
-
-**Never invent rule identifiers.** Read `references/rules.md` for the complete catalog with status (D=default, O=opt-in, A=analyzer) and deprecated aliases.
-
-- Full docs for any rule: `https://realm.github.io/SwiftLint/{identifier}.html`
-- CLI listing: `swiftlint rules`
-- Validate counts against `swiftlint rules` or the repo — not hardcoded numbers in this skill
+| Need | Read |
+|---|---|
+| Rule identifiers, default or opt-in status, fixability, deprecated aliases | `references/rules.md` |
+| Config keys, rule modes, custom rules, nesting, baselines, per-rule options, upgrade notes, compiler and formatter overlap | `references/configuration.md` |
+| SPM plugins, Xcode run script, pre-commit, CI, agent post-edit hooks | `references/integration.md` |
+| One rule's options and examples | `swiftlint rules <id>` or `https://realm.github.io/SwiftLint/<id>.html` |
