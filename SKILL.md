@@ -9,12 +9,14 @@ Verified against SwiftLint 0.65.1. Check the installed version with `swiftlint v
 
 ## Workflow
 
-1. Before writing a rule identifier, look it up in `references/rules.md` or run `swiftlint rules <id>`. Never invent one. An opt-in rule (`O`) runs only when listed under `opt_in_rules` (a severity entry alone does not enable it); an analyzer rule (`A`) goes under `analyzer_rules`. Common inventions: `force_optional`, `avoid_force_unwrap` (the real rule is `force_unwrapping`), and `unnecessary_cast`.
-2. After editing Swift files, run this skill's `scripts/lint-changed.sh` from the project's working directory, using the script's absolute installed path. Pass the edited file paths, or omit them to select Swift files changed in git. The script exits 0 with no output when clean. It exits 2 and prints violations to stderr when there are violations, and exits 1 on invalid input or a SwiftLint failure.
-3. Correct what can be corrected (marked `fix` in the catalog), then lint again:
+1. Before writing a rule identifier, look it up in `references/rules.md` or run `swiftlint rules <id>`. Never invent one. An opt-in rule (`O`) needs selection under `opt_in_rules` or `only_rules`; a severity entry alone does not enable it. An analyzer rule (`A`) goes under `analyzer_rules`. Common inventions: `force_optional`, `avoid_force_unwrap` (the real rule is `force_unwrapping`), and `unnecessary_cast`.
+2. After editing Swift files, run the repository's lint command, or the fallback below when it has none. The repository's lint instructions and correction policy override this skill. Fix findings by editing the code, then lint again. Correct automatically only when the user's request and the repository's policy allow it; a rule's `fix` marker in the catalog means it can be corrected, not that it should be. On code that compiles:
    - Lint rules: `swiftlint lint --fix --force-exclude <paths>`. Without `--force-exclude`, explicitly passed files are corrected even if the config excludes them.
    - Analyzer rules: `swiftlint analyze --fix --compiler-log-path build.log <paths>`, with a compiler log from a clean build.
-   - Run corrections only on code that compiles.
+
+## Fallback lint command
+
+Run this skill's `scripts/lint-changed.sh` from the project's working directory, using the script's absolute installed path. Its `SWIFTLINT` and `SWIFTLINT_ARGS_JSON` options (see `references/integration.md`) select the repository's SwiftLint and configuration. Pass the edited file paths, or omit them to select Swift files changed in git. The script exits 0 with no output when clean, 2 with violations on stderr, and 1 on invalid input or a SwiftLint failure.
 
 ## Gotchas
 

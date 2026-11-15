@@ -66,7 +66,7 @@ swiftlint lint --reporter sarif --output swiftlint.sarif    # code-scanning uplo
 
 ## Coding-agent post-edit hook
 
-`scripts/lint-changed.sh` works as the post-edit command for any agent. Invoke it by its absolute installed path from the project's working directory.
+`scripts/lint-changed.sh` works as the post-edit command for any agent when the repository has no lint command of its own. Invoke it by its absolute installed path from the project's working directory.
 
 - **Input.** It takes file paths as arguments, or reads a hook payload on stdin, or falls back to Swift files changed in git. Without a commit yet, it uses staged files. Git selection works from any subdirectory of the repository.
 - **Exit codes.** 0 with no output: clean, or no Swift files selected. 2: violations, printed to stderr. 1: invalid input, SwiftLint missing, or a SwiftLint failure. Paths that do not exist are skipped, so a deleted file never fails.

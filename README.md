@@ -18,7 +18,7 @@ git clone https://github.com/farkasseb/swiftlint-skill.git <skills-dir>/swiftlin
 
 Common skills folders are `~/.agents/skills`, `~/.claude/skills`, and project-level `.agents/skills` or `.claude/skills`. Check your agent's documentation for the location it reads.
 
-To lint automatically after agent edits, wire `scripts/lint-changed.sh` into your agent's post-edit hook, using its absolute path. `references/integration.md` has snippets for Claude Code and Codex.
+When a repository has no lint command of its own, wire `scripts/lint-changed.sh` into your agent's post-edit hook, using its absolute path. `references/integration.md` has snippets for Claude Code and Codex.
 
 ## Layout
 
